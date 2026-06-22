@@ -161,6 +161,10 @@ export const Info = Schema.Struct({
       reserved: Schema.optional(NonNegativeInt).annotate({
         description: "Token buffer for compaction. Leaves enough window to avoid overflow during compaction.",
       }),
+      threshold: Schema.optional(Schema.Number).annotate({
+        description:
+          "Context size at which automatic compaction triggers. An absolute token count (e.g. 100000) when greater than 1, or a fraction of the model context window (e.g. 0.25) when <= 1. Default: 100000.",
+      }),
     }),
   ),
   experimental: Schema.optional(

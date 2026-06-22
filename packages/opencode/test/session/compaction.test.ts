@@ -396,13 +396,16 @@ describe("session.compaction.isOverflow", () => {
 
   it.live(
     "returns false when token count within usable context",
-    provideTmpdirInstance(() =>
-      Effect.gen(function* () {
-        const compact = yield* SessionCompaction.Service
-        const model = createModel({ context: 200_000, output: 32_000 })
-        const tokens = { input: 100_000, output: 10_000, reasoning: 0, cache: { read: 0, write: 0 } }
-        expect(yield* compact.isOverflow({ tokens, model })).toBe(false)
-      }),
+    // threshold:1 disables the early fractional trigger so this exercises the usable() boundary
+    provideTmpdirInstance(
+      () =>
+        Effect.gen(function* () {
+          const compact = yield* SessionCompaction.Service
+          const model = createModel({ context: 200_000, output: 32_000 })
+          const tokens = { input: 100_000, output: 10_000, reasoning: 0, cache: { read: 0, write: 0 } }
+          expect(yield* compact.isOverflow({ tokens, model })).toBe(false)
+        }),
+      { config: { compaction: { threshold: 1 } } },
     ),
   )
 
@@ -432,25 +435,31 @@ describe("session.compaction.isOverflow", () => {
 
   it.live(
     "returns false when input/output are within input caps",
-    provideTmpdirInstance(() =>
-      Effect.gen(function* () {
-        const compact = yield* SessionCompaction.Service
-        const model = createModel({ context: 400_000, input: 272_000, output: 128_000 })
-        const tokens = { input: 200_000, output: 20_000, reasoning: 0, cache: { read: 10_000, write: 0 } }
-        expect(yield* compact.isOverflow({ tokens, model })).toBe(false)
-      }),
+    // threshold:1 disables the early fractional trigger so this exercises the input-limit usable() boundary
+    provideTmpdirInstance(
+      () =>
+        Effect.gen(function* () {
+          const compact = yield* SessionCompaction.Service
+          const model = createModel({ context: 400_000, input: 272_000, output: 128_000 })
+          const tokens = { input: 200_000, output: 20_000, reasoning: 0, cache: { read: 10_000, write: 0 } }
+          expect(yield* compact.isOverflow({ tokens, model })).toBe(false)
+        }),
+      { config: { compaction: { threshold: 1 } } },
     ),
   )
 
   it.live(
     "returns false when output within limit with input caps",
-    provideTmpdirInstance(() =>
-      Effect.gen(function* () {
-        const compact = yield* SessionCompaction.Service
-        const model = createModel({ context: 200_000, input: 120_000, output: 10_000 })
-        const tokens = { input: 50_000, output: 9_999, reasoning: 0, cache: { read: 0, write: 0 } }
-        expect(yield* compact.isOverflow({ tokens, model })).toBe(false)
-      }),
+    // threshold:1 disables the early fractional trigger so this exercises the input-limit usable() boundary
+    provideTmpdirInstance(
+      () =>
+        Effect.gen(function* () {
+          const compact = yield* SessionCompaction.Service
+          const model = createModel({ context: 200_000, input: 120_000, output: 10_000 })
+          const tokens = { input: 50_000, output: 9_999, reasoning: 0, cache: { read: 0, write: 0 } }
+          expect(yield* compact.isOverflow({ tokens, model })).toBe(false)
+        }),
+      { config: { compaction: { threshold: 1 } } },
     ),
   )
 
@@ -561,6 +570,57 @@ describe("session.compaction.isOverflow", () => {
           compaction: { auto: false },
         },
       },
+    ),
+  )
+
+  it.live(
+    "triggers at the default 100k tokens of context",
+    provideTmpdirInstance(() =>
+      Effect.gen(function* () {
+        const compact = yield* SessionCompaction.Service
+        // context 200k, usable 168k > 100k, so the 100k default binds.
+        const model = createModel({ context: 200_000, output: 32_000 })
+        // Just over 100k → overflow.
+        const over = { input: 110_000, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
+        expect(yield* compact.isOverflow({ tokens: over, model })).toBe(true)
+        // Comfortably under 100k → no overflow.
+        const under = { input: 90_000, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
+        expect(yield* compact.isOverflow({ tokens: under, model })).toBe(false)
+      }),
+    ),
+  )
+
+  it.live(
+    "honors an absolute compaction.threshold token count",
+    provideTmpdirInstance(
+      () =>
+        Effect.gen(function* () {
+          const compact = yield* SessionCompaction.Service
+          const model = createModel({ context: 400_000, output: 32_000 })
+          // threshold 120000 → cap at 120k tokens.
+          const under = { input: 110_000, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
+          expect(yield* compact.isOverflow({ tokens: under, model })).toBe(false)
+          const over = { input: 130_000, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
+          expect(yield* compact.isOverflow({ tokens: over, model })).toBe(true)
+        }),
+      { config: { compaction: { threshold: 120_000 } } },
+    ),
+  )
+
+  it.live(
+    "honors a fractional compaction.threshold (<= 1)",
+    provideTmpdirInstance(
+      () =>
+        Effect.gen(function* () {
+          const compact = yield* SessionCompaction.Service
+          const model = createModel({ context: 200_000, output: 32_000 })
+          // threshold 0.25 → cap at 50k tokens.
+          const under = { input: 40_000, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
+          expect(yield* compact.isOverflow({ tokens: under, model })).toBe(false)
+          const over = { input: 60_000, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
+          expect(yield* compact.isOverflow({ tokens: over, model })).toBe(true)
+        }),
+      { config: { compaction: { threshold: 0.25 } } },
     ),
   )
 })

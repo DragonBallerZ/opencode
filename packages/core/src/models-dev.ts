@@ -108,6 +108,47 @@ export const Provider = Schema.Struct({
 
 export type Provider = Schema.Schema.Type<typeof Provider>
 
+// Native MWS / Dragon Turbo provider, baked into the catalog so a user only needs to paste
+// their MWS API key (https://api.mws.run) — no manual provider config required. Injecting it
+// at the catalog source means every consumer sees it: provider resolution, `providers login`,
+// and the TUI provider picker. baseURL comes from `api`, the SDK from `npm`, and the key from
+// auth.json (via `providers login`) or the MWS_API_KEY env var.
+export const DRAGON_PROVIDER: Provider = {
+  id: "dragon",
+  name: "Dragon Turbo (MWS)",
+  api: "https://api.mws.run/v1",
+  npm: "@ai-sdk/openai-compatible",
+  env: ["MWS_API_KEY"],
+  models: {
+    "dragon-turbo": {
+      id: "dragon-turbo",
+      name: "Dragon Turbo",
+      release_date: "2025-01-01",
+      attachment: true,
+      reasoning: false,
+      temperature: true,
+      tool_call: true,
+      cost: { input: 0, output: 0 },
+      limit: { context: 262_144, output: 131_072 },
+      modalities: { input: ["text", "image"], output: ["text"] },
+    },
+  },
+}
+
+const NATIVE_PROVIDERS: Record<string, Provider> = {
+  [DRAGON_PROVIDER.id]: DRAGON_PROVIDER,
+}
+
+// Merge built-in native providers into a fetched/loaded catalog without clobbering any
+// upstream or user-config definition of the same id.
+function withNativeProviders(catalog: Record<string, Provider>): Record<string, Provider> {
+  const result = { ...catalog }
+  for (const [id, provider] of Object.entries(NATIVE_PROVIDERS)) {
+    if (!result[id]) result[id] = provider
+  }
+  return result
+}
+
 export const Event = {
   Refreshed: EventV2.define({
     type: "models-dev.refreshed",
@@ -210,7 +251,7 @@ export const layer = Layer.effect(
         }),
       )
       return JSON.parse(text) as Record<string, Provider>
-    }).pipe(Effect.withSpan("ModelsDev.populate"), Effect.orDie)
+    }).pipe(Effect.withSpan("ModelsDev.populate"), Effect.orDie, Effect.map(withNativeProviders))
 
     const [cachedGet, invalidate] = yield* Effect.cachedInvalidateWithTTL(populate, Duration.infinity)
 

@@ -79,6 +79,20 @@ describe("ModelsDevPlugin", () => {
               ],
               connections: [],
             }),
+            // Native Dragon/MWS provider is baked into the catalog (see models-dev.ts
+            // withNativeProviders), so it registers key + env auth methods here too.
+            new Integration.Info({
+              id: Integration.ID.make("dragon"),
+              name: "Dragon Turbo (MWS)",
+              methods: [
+                { type: "key" },
+                {
+                  type: "env",
+                  names: ["MWS_API_KEY"],
+                },
+              ],
+              connections: [],
+            }),
           ])
         }).pipe(Effect.provide(ModelsDev.defaultLayer)),
       (previous) =>

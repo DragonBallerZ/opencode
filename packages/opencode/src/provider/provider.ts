@@ -1297,6 +1297,8 @@ export const layer = Layer.effect(
       Effect.gen(function* () {
         const bridge = yield* EffectBridge.make()
         const cfg = yield* config.get()
+        // The native Dragon/MWS provider is injected at the ModelsDev catalog source
+        // (packages/core/src/models-dev.ts), so it is present here as well.
         const modelsDev = yield* modelsDevSvc.get()
         const catalog = mapValues(modelsDev, fromModelsDevProvider)
         const database = mapValues(catalog, toPublicInfo)
@@ -1916,6 +1918,16 @@ export const layer = Layer.effect(
         if (!provider) continue
         if (!provider.models[entry.modelID]) continue
         return { providerID: entry.providerID, modelID: entry.modelID }
+      }
+
+      // Prefer the native Dragon/MWS provider as the out-of-box default when connected.
+      // Still fully switchable: an explicit cfg.model and recently-used models above take precedence.
+      const dragon = s.providers[ProviderV2.ID.make("dragon")]
+      if (
+        dragon?.models[ModelV2.ID.make("dragon-turbo")] &&
+        (!cfg.provider || Object.keys(cfg.provider).includes(dragon.id))
+      ) {
+        return { providerID: dragon.id, modelID: ModelV2.ID.make("dragon-turbo") }
       }
 
       const provider = Object.values(s.providers).find((p) => !cfg.provider || Object.keys(cfg.provider).includes(p.id))
